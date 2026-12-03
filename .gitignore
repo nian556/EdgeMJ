@@ -48,3 +48,6 @@ calibration_image_sample_data_*.npy
 
 # Claude Code 專案筆記（只放本機，不上傳）
 CLAUDE.md
+
+# iPhone 測試教學（只放本機，不上傳）
+docs/iPhone測試教學.docx
