@@ -47,7 +47,7 @@ class _WaitCalculatorPageState extends State<WaitCalculatorPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 規則切換：台灣牌 / 香港牌 / 日本牌
+            // 規則切換：台灣牌 / 香港牌
             SegmentedButton<MahjongRules>(
               segments: [
                 for (final r in MahjongRules.presets)

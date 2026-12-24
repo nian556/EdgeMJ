@@ -8,7 +8,7 @@
 ///      因此不會漏解也不會重複搜尋，速度非常快。
 ///   3. 聽牌：對 34 種牌逐一「假設摸進來」，再判斷是否胡牌。
 ///
-/// 支援台灣 16 張、香港 13 張、日本 13 張（見 [MahjongRules]）。
+/// 支援台灣 16 張、香港 13 張；日本 13 張保留但暫時隱藏（見 [MahjongRules]）。
 /// 已吃碰槓的牌不用傳入，只要傳入「手上剩下的牌」即可（例如碰了一組，就傳 10 張）。
 library;
 
@@ -22,8 +22,8 @@ enum WinPattern {
   /// 七對子：7 組「不同」的對子（僅限 14 張）
   sevenPairs('七對子'),
 
-  /// 國士無雙（十三么）：13 種么九牌各一張，其中一種成對（僅限 14 張）
-  thirteenOrphans('國士無雙');
+  /// 十三么（日本牌稱國士無雙）：13 種么九牌各一張，其中一種成對（僅限 14 張）
+  thirteenOrphans('十三么');
 
   const WinPattern(this.label);
 
@@ -51,11 +51,13 @@ class MahjongRules {
       name: '香港牌', handSize: 13, allowSevenPairs: true, allowThirteenOrphans: true);
 
   /// 日本 13 張麻將（立直麻將）：一般牌型 + 七對子 + 國士無雙
+  ///
+  /// 目前隱藏中（只開放台灣牌、香港牌）。要重新開放時，把它加回 [presets] 即可。
   static const MahjongRules japanese = MahjongRules(
       name: '日本牌', handSize: 13, allowSevenPairs: true, allowThirteenOrphans: true);
 
   /// 畫面上可切換的規則（第一個是預設）
-  static const List<MahjongRules> presets = [taiwan, hongKong, japanese];
+  static const List<MahjongRules> presets = [taiwan, hongKong];
 
   /// 顯示名稱
   final String name;
