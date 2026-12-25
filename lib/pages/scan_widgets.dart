@@ -1,6 +1,7 @@
 /// 拍照辨識頁和即時辨識頁共用的畫面元件：辨識框、掃描框、選牌對話框。
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../core/mahjong/mahjong.dart';
@@ -94,9 +95,18 @@ class _CropFrameState extends State<CropFrame> {
       _DragMode.bottomLeft: Offset(r.left * size.width, r.bottom * size.height),
       _DragMode.bottomRight: Offset(r.right * size.width, r.bottom * size.height),
     };
+    // 框很扁時四個角會靠很近，所以挑最近的那個角
+    var best = _DragMode.none;
+    var bestDistance = _handleRadius;
     for (final MapEntry(key: mode, value: c) in corners.entries) {
-      if ((c - p).distance <= _handleRadius) return mode;
+      final distance = (c - p).distance;
+      if (distance <= bestDistance) {
+        best = mode;
+        bestDistance = distance;
+      }
     }
+    if (best != _DragMode.none) return best;
+    if (r.isFull) return _DragMode.none; // 框住整張時沒有地方可移動，留給頁面捲動
     final inside = Rect.fromLTRB(r.left * size.width, r.top * size.height,
             r.right * size.width, r.bottom * size.height)
         .contains(p);
@@ -138,14 +148,46 @@ class _CropFrameState extends State<CropFrame> {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final size = constraints.biggest;
-      return GestureDetector(
+      return RawGestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPanStart: widget.enabled ? (d) => _mode = _hitTest(d.localPosition, size) : null,
-        onPanUpdate: widget.enabled ? (d) => _onDrag(d.delta, size) : null,
-        onPanEnd: (_) => _mode = _DragMode.none,
+        gestures: {
+          if (widget.enabled)
+            _GrabRecognizer: GestureRecognizerFactoryWithHandlers<_GrabRecognizer>(
+              _GrabRecognizer.new,
+              (g) => g
+                ..canGrab = ((p) => _hitTest(p, size) != _DragMode.none)
+                ..dragStartBehavior = DragStartBehavior.down
+                ..onStart = ((d) => _mode = _hitTest(d.localPosition, size))
+                ..onUpdate = ((d) => _onDrag(d.delta, size))
+                ..onEnd = ((_) => _mode = _DragMode.none)
+                ..onCancel = (() => _mode = _DragMode.none),
+            ),
+        },
         child: CustomPaint(painter: _CropPainter(widget.rect), size: size),
       );
     });
+  }
+}
+
+/// 一碰到框就立刻抓住的拖拉手勢。
+///
+/// 一般的拖拉要等手指移動一段距離才開始，那時已經離開角落，
+/// 直向拖拉還會被頁面捲動搶走。沒碰到框時不處理，頁面照常捲動。
+class _GrabRecognizer extends PanGestureRecognizer {
+  bool Function(Offset position) canGrab = (_) => false;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      canGrab(event.localPosition) && super.isPointerAllowed(event);
+
+  // 觸控板的兩指滑動留給頁面捲動
+  @override
+  bool isPointerPanZoomAllowed(PointerPanZoomStartEvent event) => false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
   }
 }
 
