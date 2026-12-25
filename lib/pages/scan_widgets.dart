@@ -7,6 +7,8 @@ import '../core/mahjong/mahjong.dart';
 import '../core/vision/preprocess.dart';
 import '../core/vision/tile_reading.dart';
 import '../core/vision/yolo_decoder.dart';
+import '../theme.dart';
+import 'common_widgets.dart';
 
 /// 在照片上畫出辨識框與牌名；被過濾掉的框用灰色細線表示
 class DetectionPainter extends CustomPainter {
@@ -32,9 +34,9 @@ class DetectionPainter extends CustomPainter {
       canvas.drawRect(toRect(d), removedPaint);
     }
 
-    // 手牌：綠色；需確認的牌：黃色
+    // 手牌：淡粉色；需確認的牌：黃色
     for (final d in detections) {
-      final color = uncertain.contains(d) ? Colors.amber : Colors.greenAccent;
+      final color = uncertain.contains(d) ? AppColors.uncertainBox : AppColors.box;
       final rect = toRect(d);
       canvas.drawRect(
         rect,
@@ -47,7 +49,7 @@ class DetectionPainter extends CustomPainter {
         text: TextSpan(
           text: classDisplayName(d.classId),
           style: TextStyle(
-            color: Colors.black,
+            color: AppColors.ink,
             backgroundColor: color,
             fontSize: 12,
           ),
@@ -63,7 +65,7 @@ class DetectionPainter extends CustomPainter {
       old.detections != detections || old.removed != removed;
 }
 
-/// 可拖拉的掃描框：拖四個角調整大小，拖框內移動位置。框外會變暗。
+/// 可拖拉的掃描框：拖四個角調整大小，拖框內移動位置。框外會蓋上一層白霧。
 class CropFrame extends StatefulWidget {
   const CropFrame({super.key, required this.rect, required this.enabled, required this.onChanged});
 
@@ -147,7 +149,7 @@ class _CropFrameState extends State<CropFrame> {
   }
 }
 
-/// 畫掃描框：框外變暗、綠色邊框、四個角的把手
+/// 畫掃描框：框外蓋白霧、粉紅色邊框、四個角的把手
 class _CropPainter extends CustomPainter {
   _CropPainter(this.rect);
 
@@ -158,23 +160,34 @@ class _CropPainter extends CustomPainter {
     final r = Rect.fromLTRB(rect.left * size.width, rect.top * size.height,
         rect.right * size.width, rect.bottom * size.height);
 
-    // 框外變暗
+    // 框外蓋上白霧
     final outside = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size)
       ..addRect(r);
-    canvas.drawPath(outside, Paint()..color = Colors.black.withValues(alpha: 0.45));
+    canvas.drawPath(outside, Paint()..color = Colors.white.withValues(alpha: 0.45));
 
     canvas.drawRect(
       r,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = Colors.lightGreenAccent,
+        ..color = AppColors.frame,
     );
-    final handle = Paint()..color = Colors.lightGreenAccent;
+    // 把手：白色圓點加粉紅外圈；貼到照片邊緣時往內縮，才不會被切掉
+    const radius = 7.0;
+    final fill = Paint()..color = Colors.white;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = AppColors.frame;
     for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
-      canvas.drawCircle(c, 8, handle);
+      final center = Offset(
+        c.dx.clamp(radius + 2, size.width - radius - 2),
+        c.dy.clamp(radius + 2, size.height - radius - 2),
+      );
+      canvas.drawCircle(center, radius, fill);
+      canvas.drawCircle(center, radius, ring);
     }
   }
 
@@ -200,14 +213,21 @@ class TilePickerDialog extends StatelessWidget {
     return AlertDialog(
       title: const Text('改成哪一張？'),
       content: SingleChildScrollView(
-        child: Wrap(
-          spacing: 4,
-          runSpacing: 4,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final t in Tile.values)
-              ActionChip(
-                label: Text(t.displayName),
-                onPressed: () => Navigator.pop(context, t),
+            // 依花色分組：萬、筒、條、字牌
+            for (final suit in Suit.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Wrap(
+                  spacing: 5,
+                  runSpacing: 5,
+                  children: [
+                    for (final t in Tile.values.where((t) => t.suit == suit))
+                      TileFace(t, onTap: () => Navigator.pop(context, t)),
+                  ],
+                ),
               ),
           ],
         ),
@@ -219,6 +239,36 @@ class TilePickerDialog extends StatelessWidget {
             child: const Text('刪除這張'),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+      ],
+    );
+  }
+}
+
+/// 照片上方的操作說明小字
+class CropHint extends StatelessWidget {
+  const CropHint(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: const TextStyle(fontSize: 13, color: AppColors.muted));
+}
+
+/// 一排等寬的按鈕
+class ButtonRow extends StatelessWidget {
+  const ButtonRow(this.buttons, {super.key});
+
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final (i, b) in buttons.indexed) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(child: b),
+        ],
       ],
     );
   }

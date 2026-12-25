@@ -8,8 +8,9 @@ import '../core/vision/hand_filter.dart';
 import '../core/vision/preprocess.dart';
 import '../core/vision/tile_detector.dart';
 import '../core/vision/tile_reading.dart';
+import '../theme.dart';
+import 'common_widgets.dart';
 import 'scan_widgets.dart';
-import 'wait_text.dart';
 
 /// 拍照／選相簿 → 拖拉掃描框對準手牌 → 辨識 → 顯示牌型與聽牌。
 /// 認錯的牌可以點一下修改，也可以補上沒認到的牌。
@@ -125,131 +126,90 @@ class _ScanPageState extends State<ScanPage> {
 
   @override
   Widget build(BuildContext context) {
-    final canUseCamera = _picker.supportsImageSource(ImageSource.camera);
-    final textTheme = Theme.of(context).textTheme;
+    final hasImage = _imageBytes != null;
+    final hasResult = _result != null;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('EdgeMJ 拍照辨識')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SegmentedButton<MahjongRules>(
-            segments: [
-              for (final r in MahjongRules.presets)
-                ButtonSegment(value: r, label: Text(r.name)),
-            ],
-            selected: {_rules},
-            onSelectionChanged: (s) => setState(() {
-              _rules = s.first;
-              if (_result != null) {
-                _warnings = checkHandWarnings(_result!.detections, handSize: _rules.handSize);
-              }
-            }),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              if (canUseCamera) ...[
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : () => _pick(ImageSource.camera),
-                    icon: const Icon(Icons.photo_camera),
-                    label: const Text('拍照'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _busy ? null : () => _pick(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library),
-                  label: Text(canUseCamera ? '選相簿' : '選照片'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (_imageBytes != null) ...[
-            Text('拖拉綠框對準手牌（框外的海底牌、牌尺不會被辨識）', style: textTheme.bodySmall),
-            const SizedBox(height: 8),
-            _buildImage(),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : _detect,
-                    icon: const Icon(Icons.search),
-                    label: Text(_result == null ? '開始辨識' : '重新辨識'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: _busy || _crop.isFull
-                      ? null
-                      : () => setState(() => _crop = NormalizedRect.full),
-                  child: const Text('框選整張'),
-                ),
-              ],
-            ),
-          ],
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          if (_error != null)
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          if (_result != null) ...[
-            const SizedBox(height: 16),
-            for (final w in _warnings)
-              Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: ListTile(
-                  leading: const Icon(Icons.warning_amber),
-                  title: Text(w),
-                ),
-              ),
-            Text('認到的手牌（${_tiles.length} 張，點一下可修改）', style: textTheme.titleMedium),
-            if (_uncertain.contains(true))
-              Text('黃色的牌比較沒把握，請確認一下（點一下改成正確的牌）',
-                  style: textTheme.bodySmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (var i = 0; i < _tiles.length; i++)
-                  ActionChip(
-                    label: Text(_tiles[i].displayName),
-                    backgroundColor: _uncertain[i] ? Colors.amber.shade200 : null,
-                    avatar: _uncertain[i] ? const Icon(Icons.help_outline, size: 18) : null,
-                    onPressed: () => _editTile(i),
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.add, size: 18),
-                  label: const Text('補一張'),
-                  onPressed: () => _editTile(null),
-                ),
-              ],
-            ),
-            if (_flowers.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text('花牌（不算進手牌）：${_flowers.join(' ')}'),
-            ],
-            const SizedBox(height: 8),
-            Text('簡寫：${tilesToNotation(_tiles)}', style: textTheme.bodySmall),
-            const SizedBox(height: 16),
-            Text(
-              calculateWaitText(_tiles, _rules),
-              key: const Key('scanResultText'),
-              style: textTheme.titleLarge,
-            ),
-          ],
+    return PageFrame(
+      title: '拍照辨識',
+      top: [
+        RulesSwitch(
+          value: _rules,
+          onChanged: (r) => setState(() {
+            _rules = r;
+            if (_result != null) {
+              _warnings = checkHandWarnings(_result!.detections, handSize: _rules.handSize);
+            }
+          }),
+        ),
+        if (hasImage) ...[
+          const SizedBox(height: 10),
+          const CropHint('拖拉粉紅框對準手牌（框外的海底牌、牌尺不會被辨識）'),
         ],
-      ),
+      ],
+      photo: hasImage ? _buildImage() : null,
+      children: [
+        if (!hasImage)
+          const NoticeCard('選一張手牌的照片，就會告訴你聽哪些牌。', icon: Icons.photo_outlined),
+        if (_error != null) NoticeCard(_error!, icon: Icons.error_outline, isWarning: true),
+        if (hasResult) ...[
+          for (final w in _warnings) NoticeCard(w, icon: Icons.warning_amber, isWarning: true),
+          WaitResult(key: const Key('scanResult'), tiles: _tiles, rules: _rules),
+          const SizedBox(height: 16),
+          HandSection(
+            tiles: _tiles,
+            uncertain: _uncertain,
+            flowers: _flowers,
+            onTapTile: _editTile,
+            onAdd: () => _editTile(null),
+          ),
+          const SizedBox(height: 8),
+          Text('簡寫：${tilesToNotation(_tiles)}',
+              style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          const SizedBox(height: 16),
+        ],
+        if (_busy)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        _buildControls(),
+      ],
     );
   }
+
+  /// 辨識、拍照、選照片的按鈕；深色的是「下一步最可能按的」那顆
+  Widget _buildControls() {
+    final canUseCamera = _picker.supportsImageSource(ImageSource.camera);
+    final waitingToDetect = _imageBytes != null && _result == null;
+    final pickPhoto = _busy ? null : () => _pick(ImageSource.gallery);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_imageBytes != null) ...[
+          ButtonRow([
+            _button(waitingToDetect ? '開始辨識' : '重新辨識', _busy ? null : _detect,
+                filled: waitingToDetect),
+            if (!_crop.isFull)
+              _button('框選整張',
+                  _busy ? null : () => setState(() => _crop = NormalizedRect.full)),
+          ]),
+          const SizedBox(height: 10),
+        ],
+        ButtonRow([
+          if (canUseCamera)
+            _button('拍照', _busy ? null : () => _pick(ImageSource.camera),
+                filled: !waitingToDetect),
+          _button(canUseCamera ? '選相簿' : '選照片', pickPhoto,
+              filled: !canUseCamera && !waitingToDetect),
+        ]),
+      ],
+    );
+  }
+
+  Widget _button(String text, VoidCallback? onPressed, {bool filled = false}) => filled
+      ? FilledButton(onPressed: onPressed, child: Text(text))
+      : OutlinedButton(onPressed: onPressed, child: Text(text));
 
   /// 照片 + 掃描框 + 辨識框
   Widget _buildImage() {
@@ -258,6 +218,7 @@ class _ScanPageState extends State<ScanPage> {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 400),
       child: Center(
+        heightFactor: 1, // 高度貼齊照片，上下不留空白
         child: AspectRatio(
           aspectRatio: size.width / size.height,
           child: Stack(

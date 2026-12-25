@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'pages/live_scan_page.dart';
 import 'pages/manual_input_page.dart';
 import 'pages/scan_page.dart';
+import 'theme.dart';
 
 void main() => runApp(const EdgeMjApp());
 
@@ -13,7 +14,7 @@ class EdgeMjApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'EdgeMJ',
-      theme: ThemeData(colorSchemeSeed: Colors.green, useMaterial3: true),
+      theme: buildAppTheme(),
       home: const HomePage(),
     );
   }
@@ -43,14 +44,20 @@ class _HomePageState extends State<HomePage> {
           const WaitCalculatorPage(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.videocam), label: '即時辨識'),
-          NavigationDestination(icon: Icon(Icons.photo_camera), label: '拍照辨識'),
-          NavigationDestination(icon: Icon(Icons.keyboard), label: '手動輸入'),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.line)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (i) => setState(() => _tab = i),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.videocam_outlined), label: '即時辨識'),
+            NavigationDestination(icon: Icon(Icons.photo_camera_outlined), label: '拍照辨識'),
+            NavigationDestination(icon: Icon(Icons.keyboard_outlined), label: '手動輸入'),
+          ],
+        ),
       ),
     );
   }

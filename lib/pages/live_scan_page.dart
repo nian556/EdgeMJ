@@ -10,8 +10,8 @@ import '../core/vision/hand_filter.dart';
 import '../core/vision/preprocess.dart';
 import '../core/vision/tile_detector.dart';
 import '../core/vision/tile_reading.dart';
+import 'common_widgets.dart';
 import 'scan_widgets.dart';
-import 'wait_text.dart';
 
 /// 即時辨識：鏡頭對著手牌，畫面上直接顯示認到的牌和聽牌，不用按拍照。
 ///
@@ -248,128 +248,87 @@ class _LiveScanPageState extends State<LiveScanPage> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final stable = _stable;
+    final hasSource = _source != _Source.none;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('EdgeMJ 即時辨識'),
-        actions: [
-          if (_running)
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Center(child: Text('每秒 ${_fps.toStringAsFixed(1)} 次')),
-            ),
+    return PageFrame(
+      title: '即時辨識',
+      trailing: _running ? '每秒 ${_fps.toStringAsFixed(1)} 次' : null,
+      top: [
+        RulesSwitch(
+          value: _rules,
+          onChanged: (r) => setState(() {
+            _rules = r;
+            if (_latest != null) {
+              _warnings = checkHandWarnings(_latest!.detections, handSize: _rules.handSize);
+            }
+          }),
+        ),
+        if (hasSource) ...[
+          const SizedBox(height: 10),
+          const CropHint('拖拉粉紅框對準手牌（框外的海底牌不會被辨識）'),
         ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SegmentedButton<MahjongRules>(
-            segments: [
-              for (final r in MahjongRules.presets) ButtonSegment(value: r, label: Text(r.name)),
-            ],
-            selected: {_rules},
-            onSelectionChanged: (s) => setState(() {
-              _rules = s.first;
-              if (_latest != null) {
-                _warnings = checkHandWarnings(_latest!.detections, handSize: _rules.handSize);
-              }
-            }),
+      ],
+      photo: hasSource ? _buildView() : null,
+      children: [
+        if (!hasSource && _noCamera)
+          const NoticeCard(
+            '找不到鏡頭。可以先用「照片模擬鏡頭」測試：選幾張手牌照片，會輪流播放並即時辨識。',
+            icon: Icons.videocam_off_outlined,
           ),
-          const SizedBox(height: 12),
-          _buildControls(),
-          const SizedBox(height: 12),
-          if (_source != _Source.none) ...[
-            Text('拖拉綠框對準手牌（框外的海底牌不會被辨識）', style: textTheme.bodySmall),
-            const SizedBox(height: 8),
-            _buildView(),
-          ] else if (_noCamera)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.videocam_off),
-                title: const Text('找不到鏡頭'),
-                subtitle: const Text('可以先用「照片模擬鏡頭」測試：選幾張手牌照片，會輪流播放並即時辨識。'),
-              ),
-            ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          if (stable != null) ...[
-            const SizedBox(height: 16),
-            for (final w in _warnings)
-              Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: ListTile(leading: const Icon(Icons.warning_amber), title: Text(w)),
-              ),
-            Text('認到的手牌（${stable.tiles.length} 張）', style: textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (var i = 0; i < stable.tiles.length; i++)
-                  Chip(
-                    label: Text(stable.tiles[i].displayName),
-                    backgroundColor: stable.uncertain[i] ? Colors.amber.shade200 : null,
-                  ),
-              ],
-            ),
-            if (stable.flowers.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text('花牌（不算進手牌）：${stable.flowers.join(' ')}'),
-            ],
-            const SizedBox(height: 16),
-            Text(
-              calculateWaitText(stable.tiles, _rules),
-              key: const Key('liveResultText'),
-              style: textTheme.titleLarge,
-            ),
-          ],
+        if (_error != null) NoticeCard(_error!, icon: Icons.error_outline, isWarning: true),
+        if (stable != null) ...[
+          for (final w in _warnings) NoticeCard(w, icon: Icons.warning_amber, isWarning: true),
+          WaitResult(key: const Key('liveResult'), tiles: stable.tiles, rules: _rules),
+          const SizedBox(height: 16),
+          HandSection(
+            tiles: stable.tiles,
+            uncertain: stable.uncertain,
+            flowers: stable.flowers,
+          ),
+          const SizedBox(height: 16),
         ],
-      ),
+        _buildControls(),
+      ],
     );
   }
 
   /// 開始／暫停、切換畫面來源
   Widget _buildControls() {
     final hasSource = _source != _Source.none;
-    return Wrap(
-      spacing: 12,
-      runSpacing: 8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (hasSource)
-          FilledButton.icon(
-            onPressed: _running ? _stop : _start,
-            icon: Icon(_running ? Icons.pause : Icons.play_arrow),
-            label: Text(_running ? '暫停' : '開始辨識'),
-          ),
-        if (_source != _Source.camera)
-          OutlinedButton.icon(
-            onPressed: () {
-              _running = false;
-              setState(() {
-                _source = _Source.none;
-                _noCamera = false;
-                _error = null;
-              });
-              _openCamera();
-            },
-            icon: const Icon(Icons.videocam),
-            label: const Text('用鏡頭'),
-          ),
-        OutlinedButton.icon(
-          onPressed: _usePhotos,
-          icon: const Icon(Icons.photo_library),
-          label: const Text('照片模擬鏡頭'),
-        ),
-        if (!_crop.isFull)
-          OutlinedButton(
-            onPressed: () => setState(() => _crop = NormalizedRect.full),
-            child: const Text('框選整個畫面'),
-          ),
+        if (hasSource) ...[
+          ButtonRow([
+            FilledButton(
+              onPressed: _running ? _stop : _start,
+              child: Text(_running ? '暫停' : '開始辨識'),
+            ),
+            if (!_crop.isFull)
+              OutlinedButton(
+                onPressed: () => setState(() => _crop = NormalizedRect.full),
+                child: const Text('框選整個畫面'),
+              ),
+          ]),
+          const SizedBox(height: 10),
+        ],
+        ButtonRow([
+          if (_source != _Source.camera)
+            OutlinedButton(
+              onPressed: () {
+                _running = false;
+                setState(() {
+                  _source = _Source.none;
+                  _noCamera = false;
+                  _error = null;
+                });
+                _openCamera();
+              },
+              child: const Text('用鏡頭'),
+            ),
+          OutlinedButton(onPressed: _usePhotos, child: const Text('照片模擬鏡頭')),
+        ]),
       ],
     );
   }
@@ -386,6 +345,7 @@ class _LiveScanPageState extends State<LiveScanPage> {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 420),
       child: Center(
+        heightFactor: 1, // 高度貼齊照片，上下不留空白
         child: AspectRatio(
           aspectRatio: aspect,
           child: Stack(

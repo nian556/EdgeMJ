@@ -15,12 +15,3 @@ String _describeWait(MapEntry<Tile, Set<WinPattern>> wait) {
       ? wait.key.displayName
       : '${wait.key.displayName}（${special.join('/')}）';
 }
-
-/// 計算聽牌並轉成文字；張數不對等錯誤也轉成提示文字
-String calculateWaitText(List<Tile> tiles, MahjongRules rules) {
-  try {
-    return describeWaits(HandAnalyzer(rules).waitingTilesWithPatterns(tiles));
-  } on ArgumentError catch (e) {
-    return '${e.message}';
-  }
-}
